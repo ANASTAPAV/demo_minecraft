@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Minecraft Voxel Pro</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', sans-serif; }
+        #gui { position: absolute; top: 15px; left: 15px; color: white; background: rgba(0,0,0,0.7); padding: 15px; border-radius: 10px; pointer-events: none; border: 1px solid #444; }
+        #crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 20px; pointer-events: none; }
+        #hotbar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; background: rgba(0,0,0,0.5); padding: 10px; border-radius: 5px; }
+        .slot { width: 40px; height: 40px; border: 2px solid #666; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; }
+        .active { border-color: #fff; background: rgba(255,255,255,0.2); }
+    </style>
+</head>
+<body>
+    <div id="gui">
+        <b>WASD</b>: Κίνηση | <b>CLICK</b>: Έναρξη<br>
+        <b>Left Click</b>: Σπάσιμο | <b>Right Click</b>: Χτίσιμο<br>
+        <b>1, 2, 3</b>: Αλλαγή Block
+    </div>
+    <div id="crosshair">+</div>
+    <div id="hotbar">
+        <div id="s1" class="slot active" style="background-color: #55aa55;">1</div>
+        <div id="s2" class="slot" style="background-color: #8b5a2b;">2</div>
+        <div id="s3" class="slot" style="background-color: #777777;">3</div>
+    </div>
+
+    <!-- ΣΩΣΤΟ Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js"></script>
+    
+    <script>
+        window.onload = () => {
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+            sun.position.set(10, 20, 10);
+            scene.add(sun);
+
+            let selectedType = 1;
+            const blockColors = { 1: 0x55aa55, 2: 0x8b5a2b, 3: 0x777777 };
+            const blocks = [];
+            const geo = new THREE.BoxGeometry(1, 1, 1);
+
+            function createBlock(x, y, z, type) {
+                const mat = new THREE.MeshLambertMaterial({ color: blockColors[type] });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+                blocks.push(mesh);
+            }
+
+            for(let x=0; x<10; x++) {
+                for(let z=0; z<10; z++) {
+                    createBlock(x, 0, z, 1);
+                }
+            }
+
+            camera.position.set(5, 5, 12);
+            camera.lookAt(5, 0, 5);
+
+            document.addEventListener('click', () => {
+                renderer.domElement.requestPointerLock();
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if(document.pointerLockElement === renderer.domElement) {
+                    camera.rotation.y -= e.movementX * 0.002;
+                    camera.rotation.x -= e.movementY * 0.002;
+                    camera.rotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, camera.rotation.x));
+                }
+            });
+
+            const ray = new THREE.Raycaster();
+            window.addEventListener('mousedown', (e) => {
+                if(document.pointerLockElement !== renderer.domElement) return;
+                
+                ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+                const hits = ray.intersectObjects(blocks);
+
+                if(hits.length > 0) {
+                    const hit = hits[0];
+                    if(e.button === 0) {
+                        scene.remove(hit.object);
+                        blocks.splice(blocks.indexOf(hit.object), 1);
+                    } else if(e.button === 2) {
+                        const p = hit.object.position;
+                        const n = hit.face.normal;
+                        createBlock(p.x + n.x, p.y + n.y, p.z + n.z, selectedType);
+                    }
+                }
+            });
+
+            const move = { w:0, s:0, a:0, d:0 };
+            window.onkeydown = (e) => {
+                if(e.code == 'KeyW') move.w=1; if(e.code == 'KeyS') move.s=1;
+                if(e.code == 'KeyA') move.a=1; if(e.code == 'KeyD') move.d=1;
+                if(e.key == '1') { selectedType=1; updateUI(); }
+                if(e.key == '2') { selectedType=2; updateUI(); }
+                if(e.key == '3') { selectedType=3; updateUI(); }
+            };
+            window.onkeyup = (e) => {
+                if(e.code == 'KeyW') move.w=0; if(e.code == 'KeyS') move.s=0;
+                if(e.code == 'KeyA') move.a=0; if(e.code == 'KeyD') move.d=0;
+            };
+
+            function updateUI() {
+                document.querySelectorAll('.slot').forEach(s => s.classList.remove('active'));
+                document.getElementById('s' + selectedType).classList.add('active');
+            }
+
+            window.addEventListener('contextmenu', e => e.preventDefault());
+
+            function animate() {
+                requestAnimationFrame(animate);
+                const speed = 0.1;
+                if(move.w) camera.translateZ(-speed); if(move.s) camera.translateZ(speed);
+                if(move.a) camera.translateX(-speed); if(move.d) camera.translateX(speed);
+                renderer.render(scene, camera);
+            }
+            animate();
+        };
+    </script>
+</body>
+</html>
